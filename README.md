@@ -1,11 +1,12 @@
-# Library Management System — Week 3
+# Library Management System — Week 4
 
 A library catalog with a React frontend and a NestJS and PostgreSQL backend, built as a full-stack course project.
 
-The Week 3 assignment builds on the Week 1 database foundation and Week 2 API. It adds a patron-facing catalog, book details, search, genre filtering, and the optional sorting and skeleton-loading features.
+The Week 4 assignment builds on the catalog and API with authentication screens, a reading list, and a protected space-booking preview. The optional guest-list merge saves a signed-in user's list to the backend.
 
 ## Contents
 
+- [Week 4 deliverables](#week-4-deliverables)
 - [Week 3 deliverables](#week-3-deliverables)
 - [Week 2 backend features](#week-2-backend-features)
 - [Tech stack](#tech-stack)
@@ -20,6 +21,15 @@ The Week 3 assignment builds on the Week 1 database foundation and Week 2 API. I
 - [Troubleshooting](#troubleshooting)
 - [Current scope](#current-scope)
 - [Author and license](#author-and-license)
+
+## Week 4 deliverables
+
+- **Reading list:** Add and remove books, clear the list, and see its count in the navigation bar. A guest's list is stored in browser localStorage.
+- **Authentication:** Register and log in through the API. The browser stores the JWT and checks the session on reload.
+- **Protected booking page:** Visitors are redirected to login before accessing the space-booking form. The form validates and previews the selected space, date, and times.
+- **Optional account merge:** After sign-in, guest books are merged into the account's database-backed reading list. Signed-in changes are saved through authenticated API requests. The guest list is retained if the merge cannot be confirmed.
+
+The space form is a preview only: it does not create or save a reservation. JWTs stored in localStorage can be exposed by cross-site scripting; a production deployment would need a more comprehensive security design.
 
 ## Week 3 deliverables
 
@@ -58,7 +68,8 @@ React frontend (client/)
   └── Axios HTTP request → NestJS controller → service → PrismaService → PostgreSQL
         ├── Books and genres: catalog queries and changes
         ├── Auth: registration, login, JWT and role guards
-        └── Users: authenticated profile
+        ├── Users: authenticated profile
+        └── Reading list: account-specific saved books and guest-list merge
 
 Prisma seed script → upsert genres and books
 ```
@@ -74,8 +85,9 @@ The schema is defined in [schema.prisma](api/prisma/schema.prisma).
 | `User` | Integer `id`, unique `email`, hashed `password`, and `role` defaulting to `PATRON` |
 | `Genre` | Integer `id`, unique `name`, unique `slug`, and related books |
 | `Book` | Integer `id`, title, author, unique ISBN, description, optional cover image, copy counts, required genre, and creation timestamp |
+| `ReadingListEntry` | A user and book pair, with an added timestamp and a composite primary key that prevents duplicates |
 
-`totalCopies` and `availableCopies` default to 1 in the schema. The book create service sets `availableCopies` to the submitted `totalCopies`. Users are not linked to books or loans in this schema.
+`totalCopies` and `availableCopies` default to 1 in the schema. The book create service sets `availableCopies` to the submitted `totalCopies`. Reading-list entries link users to books; borrowing and loans are not yet implemented.
 
 ## Schema decisions
 
@@ -192,6 +204,9 @@ The password must be at least 12 characters and no more than 72 UTF-8 bytes. Nev
 | POST, PATCH, DELETE | `/genres`, `/genres/:id` | Librarian-only genre changes |
 | POST | `/auth/register`, `/auth/login` | Register a patron or log in and receive a token |
 | GET | `/auth/me`, `/users/profile` | Current authenticated user's safe identity |
+| GET | `/reading-list` | Retrieve the signed-in user's reading list |
+| POST | `/reading-list/merge` | Merge book IDs into the signed-in user's list |
+| DELETE | `/reading-list/:bookId`, `/reading-list` | Remove one book or clear the signed-in user's list |
 
 The catalog list accepts `genreId`, `search`, `page`, and `limit`, for example:
 
@@ -211,7 +226,7 @@ Frontend commands from `client`:
 | `npm run build` | Build the frontend for production |
 | `npm run lint` | Run the client linter |
 
-The frontend build completed successfully. Manual browser checks covered catalog display, book details and missing books, title and author search, the empty state, genre filtering, sorting, a narrow screen, and the error messages shown when the backend is unavailable. Loading skeletons are implemented; their appearance depends on request speed. There are no frontend automated tests in the current client configuration.
+The frontend build completed successfully. Manual browser checks have covered the catalog, reading list, login and registration, protected routes, and booking preview. The account merge backend was checked with two separate accounts; the integrated frontend flow should also be checked with the API running. Loading skeletons are implemented; their appearance depends on request speed. There are no frontend automated tests in the current client configuration.
 
 Backend commands from `api`:
 
@@ -222,7 +237,7 @@ Backend commands from `api`:
 | `npm run test:e2e -- --runInBand` | Run the root endpoint test; requires a reachable database |
 | `npx prisma validate --config prisma7.config.ts` | Validate the schema without applying migrations |
 
-The existing automated unit test covers the starter greeting, not all Week 2 endpoints. Manual checks have covered registration and login, profile access, patron restrictions, login throttling, book CRUD, catalog search and filtering, and pagination. Additional endpoint validation can be performed with the Postman collection.
+The existing automated unit test covers the starter greeting, not all endpoints. Manual checks have covered registration and login, profile access, patron restrictions, login throttling, book CRUD, catalog search and filtering, pagination, and the account reading-list API. The Postman collection covers the Week 2 endpoints.
 
 ## Project structure
 
@@ -237,10 +252,12 @@ The existing automated unit test covers the starter greeting, not all Week 2 end
 │   ├── package.json
 │   └── src/
 │       ├── main.jsx           # BrowserRouter and React entry point
-│       ├── App.jsx            # Catalog and detail routes
+│       ├── App.jsx            # Routes and application providers
 │       ├── api.js             # Axios base URL
-│       ├── components/        # Search bar, book grid and book card
-│       ├── pages/             # Homepage and book details
+│       ├── components/        # Catalog cards, navigation and route protection
+│       ├── context/           # Authentication and reading-list state
+│       ├── pages/             # Catalog, authentication, list and booking pages
+│       ├── services/          # Reading-list API requests
 │       └── index.css          # Responsive styles and skeletons
 └── api/
     ├── README.md
@@ -254,6 +271,7 @@ The existing automated unit test covers the starter greeting, not all Week 2 end
     │   ├── auth/               # Login, registration, JWT and role guards
     │   ├── books/              # Book routes, queries and DTOs
     │   ├── genres/             # Genre routes, service and DTOs
+    │   ├── reading-list/       # Authenticated list and merge endpoints
     │   ├── users/              # Authenticated profile
     │   ├── common/             # Shared error handling
     │   └── prisma/             # Prisma module and service
@@ -276,7 +294,7 @@ The existing automated unit test covers the starter greeting, not all Week 2 end
 
 ## Current scope
 
-This submission covers the Week 3 catalog frontend and the Week 2 backend, including their optional features. Borrowing and return workflows are not yet implemented. Book inventory counts cannot be modified through the generic book update DTO. The client loads all matching result pages before sorting them in the browser, which suits the course catalog but is less suitable for a large catalog or data changing during the requests. The backend's in-memory rate limit is intended for this learning setup and does not coordinate across multiple server instances.
+This submission covers the Week 4 reading list, authentication flow, and booking preview alongside the earlier catalog and backend work. Actual space reservations and borrowing and return workflows are not yet implemented. Book inventory counts cannot be modified through the generic book update DTO. The client loads all matching result pages before sorting them in the browser, which suits the course catalog but is less suitable for a large catalog or data changing during the requests. The backend's in-memory rate limit is intended for this learning setup and does not coordinate across multiple server instances.
 
 ## Author and license
 
