@@ -18,6 +18,7 @@ model User {
   email    String @unique
   password String
   role     Role   @default(PATRON)
+  readingListEntries ReadingListEntry[]
 }
 
 model Genre {
@@ -39,4 +40,17 @@ model Book {
   genreId         Int
   genre           Genre    @relation(fields: [genreId], references: [id])
   createdAt       DateTime @default(now())
+  readingListEntries ReadingListEntry[]
+}
+
+model ReadingListEntry {
+  userId  Int
+  bookId  Int
+  addedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@id([userId, bookId])
+  @@index([bookId])
 }
