@@ -27,8 +27,11 @@ export default function LoginPage() {
 
       setPassword("");
 
+      const from = location.state?.from;
       const destination =
-        location.state?.from?.pathname === "/booking" ? "/booking" : "/";
+        from?.pathname?.startsWith("/") && !from.pathname.startsWith("//")
+          ? from.pathname + (from.search || "")
+          : "/";
 
       navigate(destination, { replace: true });
     } catch (requestError) {

@@ -23,6 +23,10 @@ export default function Navbar() {
 
       {" | "}
 
+      {user && <><Link to="/my-requests">My requests</Link>{" | "}</>}
+      {user && <><Link to="/my-bookings">My bookings</Link>{" | "}</>}
+      {user?.role === "LIBRARIAN" && <><Link to="/admin">Librarian dashboard</Link>{" | "}</>}
+
       {checking ? (
         <span>Checking sign-in...</span>
       ) : sessionError ? (
