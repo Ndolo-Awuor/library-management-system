@@ -1,11 +1,14 @@
-# Library Management System — Week 4
+# Library Management System — Week 5
 
 A library catalog with a React frontend and a NestJS and PostgreSQL backend, built as a full-stack course project.
 
-The Week 4 assignment builds on the catalog and API with authentication screens, a reading list, and a protected space-booking preview. The optional guest-list merge saves a signed-in user's list to the backend.
+The Week 5 assignment adds borrow requests, persisted space bookings, librarian administration, and backend fine calculation. Optional features include librarian frontend pages and Paystack test-mode fine payments.
+
+For a beginner-friendly explanation of the code and concepts, see [Week 5: How the library transactions work](docs/week-5-explained.md).
 
 ## Contents
 
+- [Week 5 deliverables](#week-5-deliverables)
 - [Week 4 deliverables](#week-4-deliverables)
 - [Week 3 deliverables](#week-3-deliverables)
 - [Week 2 backend features](#week-2-backend-features)
@@ -22,14 +25,24 @@ The Week 4 assignment builds on the catalog and API with authentication screens,
 - [Current scope](#current-scope)
 - [Author and license](#author-and-license)
 
+## Week 5 deliverables
+
+- **Borrowing:** Signed-in patrons can request a book from their reading list and view their requests. Librarians approve or reject requests, issue books, and record returns.
+- **Inventory and fines:** Issuing a book decreases available copies; returning it restores one. The server calculates the fine using the due date, with a default rate of KES 10 per started 24-hour period late.
+- **Space bookings:** The protected form saves bookings. The server checks for overlapping confirmed bookings and locks the space during the check and insert, preventing concurrent double booking.
+- **Librarian dashboard:** Librarians can list and update requests, view bookings, and cancel confirmed bookings.
+- **Paystack test mode:** A patron can start a test checkout for an unpaid fine. The server verifies the reference, test domain, amount, and currency with Paystack before marking it paid. Test credentials are required; this does not accept live keys.
+
+Request statuses follow REQUESTED → APPROVED → BORROWED → RETURNED, with REJECTED, CANCELLED, and OVERDUE as appropriate alternatives. A book's title and author are saved on the request as a historical snapshot. Book and user deletion are restricted while a request references them.
+
 ## Week 4 deliverables
 
 - **Reading list:** Add and remove books, clear the list, and see its count in the navigation bar. A guest's list is stored in browser localStorage.
 - **Authentication:** Register and log in through the API. The browser stores the JWT and checks the session on reload.
-- **Protected booking page:** Visitors are redirected to login before accessing the space-booking form. The form validates and previews the selected space, date, and times.
+- **Protected booking page:** Visitors are redirected to login before accessing the space-booking form. Week 5 connects the form to saved reservations.
 - **Optional account merge:** After sign-in, guest books are merged into the account's database-backed reading list. Signed-in changes are saved through authenticated API requests. The guest list is retained if the merge cannot be confirmed.
 
-The space form is a preview only: it does not create or save a reservation. JWTs stored in localStorage can be exposed by cross-site scripting; a production deployment would need a more comprehensive security design.
+JWTs stored in localStorage can be exposed by cross-site scripting; a production deployment would need a more comprehensive security design.
 
 ## Week 3 deliverables
 
@@ -69,9 +82,10 @@ React frontend (client/)
         ├── Books and genres: catalog queries and changes
         ├── Auth: registration, login, JWT and role guards
         ├── Users: authenticated profile
-        └── Reading list: account-specific saved books and guest-list merge
+        ├── Reading list: account-specific saved books and guest-list merge
+        └── Borrow requests, bookings, admin and test payments
 
-Prisma seed script → upsert genres and books
+Prisma seed script → upsert genres, books and study spaces
 ```
 
 DTOs validate incoming values, while JWT and role guards check access before protected handlers run. The Prisma client is generated into `api/generated/prisma/`.
@@ -86,8 +100,11 @@ The schema is defined in [schema.prisma](api/prisma/schema.prisma).
 | `Genre` | Integer `id`, unique `name`, unique `slug`, and related books |
 | `Book` | Integer `id`, title, author, unique ISBN, description, optional cover image, copy counts, required genre, and creation timestamp |
 | `ReadingListEntry` | A user and book pair, with an added timestamp and a composite primary key that prevents duplicates |
+| `BorrowRequest` | User, book snapshot, status, dates and server-calculated fine |
+| `Space` / `Booking` | Study space and user reservation with date, times and status |
+| `FinePayment` | One test payment reference per fine with amount and verification status |
 
-`totalCopies` and `availableCopies` default to 1 in the schema. The book create service sets `availableCopies` to the submitted `totalCopies`. Reading-list entries link users to books; borrowing and loans are not yet implemented.
+`totalCopies` and `availableCopies` default to 1 in the schema. The book create service sets `availableCopies` to the submitted `totalCopies`. Reading-list entries and borrow requests link users to books.
 
 ## Schema decisions
 
@@ -176,9 +193,15 @@ npm run dev
 
 Open the local address printed by Vite, commonly `http://localhost:5173`. See the [client README](client/README.md) for frontend details.
 
+### Optional: configure Paystack test mode
+
+To exercise the sandbox checkout, add `PAYSTACK_SECRET_KEY` with a private Paystack **test** secret key beginning `sk_test_` to `api/.env`. Set `PAYSTACK_CALLBACK_URL=http://localhost:5173/payment/callback` for the local frontend, then restart the API. Do not put the secret in `client/.env`, commit it, or share it. The backend rejects live keys.
+
+In My requests, a patron with a returned book and an unpaid fine can start a Paystack test checkout. After redirect, the API verifies the test transaction before marking the fine paid. A Paystack account with test-mode access and a supported test currency are required. The automated payment test uses a simulated Paystack response; a real sandbox checkout still requires valid test credentials.
+
 ## Sample data
 
-The [seed script](api/prisma/seed.ts) upserts four genres and 15 sample books. New books receive three total and available copies. Existing matching records are left unchanged; the placeholder ISBNs are demo identifiers, not verified publication ISBNs. The seed does not create users.
+The [seed script](api/prisma/seed.ts) upserts four genres, 15 sample books, and two study spaces. New books receive three total and available copies. Existing matching records are left unchanged; the placeholder ISBNs are demo identifiers, not verified publication ISBNs. The seed does not create users.
 
 Public registration creates a `PATRON`. For local development, [create-librarian.ts](api/scripts/create-librarian.ts) can create a separate librarian account using the environment variables `LIBRARIAN_EMAIL` and `LIBRARIAN_PASSWORD`. It refuses to change an existing account. Use a development database and private credentials:
 
@@ -207,6 +230,15 @@ The password must be at least 12 characters and no more than 72 UTF-8 bytes. Nev
 | GET | `/reading-list` | Retrieve the signed-in user's reading list |
 | POST | `/reading-list/merge` | Merge book IDs into the signed-in user's list |
 | DELETE | `/reading-list/:bookId`, `/reading-list` | Remove one book or clear the signed-in user's list |
+| POST | `/borrow-requests` | Submit a book request as a signed-in patron |
+| GET | `/borrow-requests/mine` | List the signed-in user's requests |
+| PATCH | `/borrow-requests/:id` | Librarian status update |
+| GET | `/spaces` | List study spaces |
+| POST | `/bookings` | Create a signed-in user's booking if the time is free |
+| GET | `/bookings/mine` | List the signed-in user's bookings |
+| GET | `/admin/borrow-requests`, `/admin/bookings` | Librarian lists |
+| PATCH | `/admin/borrow-requests/:id`, `/admin/bookings/:id/cancel` | Librarian status update or booking cancellation |
+| POST | `/payments/borrow-requests/:id/initialize`, `/payments/verify/:reference` | Owner-only Paystack test checkout and server verification |
 
 The catalog list accepts `genreId`, `search`, `page`, and `limit`, for example:
 
@@ -226,7 +258,7 @@ Frontend commands from `client`:
 | `npm run build` | Build the frontend for production |
 | `npm run lint` | Run the client linter |
 
-The frontend build completed successfully. Manual browser checks have covered the catalog, reading list, login and registration, protected routes, and booking preview. The account merge backend was checked with two separate accounts; the integrated frontend flow should also be checked with the API running. Loading skeletons are implemented; their appearance depends on request speed. There are no frontend automated tests in the current client configuration.
+The frontend build completed successfully. Browser checks covered the catalog, sign-in, adding a book, submitting a borrow request, saving a booking and rejecting a conflicting booking. There are no frontend automated tests in the current client configuration.
 
 Backend commands from `api`:
 
@@ -235,9 +267,10 @@ Backend commands from `api`:
 | `npm run build` | Compile the NestJS application |
 | `npm test -- --runInBand` | Run unit tests sequentially |
 | `npm run test:e2e -- --runInBand` | Run the root endpoint test; requires a reachable database |
+| `RUN_DB_E2E=1 npm run test:e2e -- --runInBand` | Also run the isolated Week 5 database integration tests |
 | `npx prisma validate --config prisma7.config.ts` | Validate the schema without applying migrations |
 
-The existing automated unit test covers the starter greeting, not all endpoints. Manual checks have covered registration and login, profile access, patron restrictions, login throttling, book CRUD, catalog search and filtering, pagination, and the account reading-list API. The Postman collection covers the Week 2 endpoints.
+The opt-in Week 5 integration tests create uniquely named records in the configured database and clean up those records afterward. Use a development or test database, never a production database. The tests cover authorization, status changes and stock, fines, simultaneous booking conflicts, and simulated Paystack verification. The Postman collection covers the Week 2 endpoints.
 
 ## Project structure
 
@@ -272,10 +305,14 @@ The existing automated unit test covers the starter greeting, not all endpoints.
     │   ├── books/              # Book routes, queries and DTOs
     │   ├── genres/             # Genre routes, service and DTOs
     │   ├── reading-list/       # Authenticated list and merge endpoints
+    │   ├── borrow-requests/    # Request lifecycle and fine calculator
+    │   ├── bookings/           # Spaces and conflict-safe bookings
+    │   ├── admin/              # Librarian-only management routes
+    │   ├── payments/           # Paystack test initialization and verification
     │   ├── users/              # Authenticated profile
     │   ├── common/             # Shared error handling
     │   └── prisma/             # Prisma module and service
-    └── test/                   # Root endpoint end-to-end test
+    └── test/                   # Root and optional database integration tests
 ```
 
 ## Troubleshooting
@@ -294,7 +331,7 @@ The existing automated unit test covers the starter greeting, not all endpoints.
 
 ## Current scope
 
-This submission covers the Week 4 reading list, authentication flow, and booking preview alongside the earlier catalog and backend work. Actual space reservations and borrowing and return workflows are not yet implemented. Book inventory counts cannot be modified through the generic book update DTO. The client loads all matching result pages before sorting them in the browser, which suits the course catalog but is less suitable for a large catalog or data changing during the requests. The backend's in-memory rate limit is intended for this learning setup and does not coordinate across multiple server instances.
+Bookings use library wall-clock dates and times and do not apply timezone conversion. Overdue status is changed by a librarian; it is not automatically scheduled. A real Paystack sandbox run requires test credentials and an eligible test account; payment verification is otherwise tested with mocked provider responses. This is a course project, not a production payment system. Book inventory counts cannot be modified through the generic book update DTO. The client loads all matching result pages before sorting them in the browser, which suits the course catalog but is less suitable for a large catalog or data changing during the requests. The backend's in-memory rate limit is intended for this learning setup and does not coordinate across multiple server instances.
 
 ## Author and license
 

@@ -13,12 +13,34 @@ enum Role {
   LIBRARIAN
 }
 
+enum BorrowStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  BORROWED
+  RETURNED
+  OVERDUE
+  CANCELLED
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+}
+
 model User {
-  id       Int    @id @default(autoincrement())
-  email    String @unique
-  password String
-  role     Role   @default(PATRON)
+  id                 Int                @id @default(autoincrement())
+  email              String             @unique
+  password           String
+  role               Role               @default(PATRON)
   readingListEntries ReadingListEntry[]
+  borrowRequests     BorrowRequest[]
+  bookings           Booking[]
 }
 
 model Genre {
@@ -29,18 +51,74 @@ model Genre {
 }
 
 model Book {
-  id              Int      @id @default(autoincrement())
-  title           String
-  author          String
-  isbn            String   @unique
-  description     String
-  coverImage      String?
-  totalCopies     Int      @default(1)
-  availableCopies Int      @default(1)
-  genreId         Int
-  genre           Genre    @relation(fields: [genreId], references: [id])
-  createdAt       DateTime @default(now())
+  id                 Int                @id @default(autoincrement())
+  title              String
+  author             String
+  isbn               String             @unique
+  description        String
+  coverImage         String?
+  totalCopies        Int                @default(1)
+  availableCopies    Int                @default(1)
+  genreId            Int
+  genre              Genre              @relation(fields: [genreId], references: [id])
+  createdAt          DateTime           @default(now())
   readingListEntries ReadingListEntry[]
+  borrowRequests     BorrowRequest[]
+}
+
+model BorrowRequest {
+  id          Int          @id @default(autoincrement())
+  userId      Int
+  bookId      Int
+  bookTitle   String
+  bookAuthor  String
+  status      BorrowStatus @default(REQUESTED)
+  requestDate DateTime     @default(now())
+  dueDate     DateTime?
+  returnDate  DateTime?
+  fineAmount  Int          @default(0)
+  finePaid    Boolean      @default(false)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  book        Book         @relation(fields: [bookId], references: [id], onDelete: Restrict)
+  payment     FinePayment?
+
+  @@index([userId, requestDate])
+  @@index([bookId])
+  @@index([status])
+}
+
+model Space {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  capacity Int
+  bookings Booking[]
+}
+
+model Booking {
+  id        Int           @id @default(autoincrement())
+  userId    Int
+  spaceId   Int
+  date      String
+  startTime String
+  endTime   String
+  status    BookingStatus @default(CONFIRMED)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  space     Space         @relation(fields: [spaceId], references: [id], onDelete: Restrict)
+
+  @@index([spaceId, date, status, startTime])
+  @@index([userId])
+}
+
+model FinePayment {
+  id              Int           @id @default(autoincrement())
+  borrowRequestId Int           @unique
+  reference       String        @unique
+  amountMinor     Int
+  currency        String        @default("KES")
+  status          PaymentStatus @default(PENDING)
+  checkoutUrl     String?
+  createdAt       DateTime      @default(now())
+  borrowRequest   BorrowRequest @relation(fields: [borrowRequestId], references: [id], onDelete: Restrict)
 }
 
 model ReadingListEntry {

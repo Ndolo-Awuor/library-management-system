@@ -87,7 +87,18 @@ async function main() {
     });
   }
 
-  console.log(`Seeded ${genres.length} genres and ${sampleBooks.length} books`);
+  for (const space of [
+    { name: 'Study Room A', capacity: 4 },
+    { name: 'Quiet Desk', capacity: 1 },
+  ]) {
+    await prisma.space.upsert({
+      where: { name: space.name },
+      update: {},
+      create: space,
+    });
+  }
+
+  console.log(`Seeded ${genres.length} genres, ${sampleBooks.length} books, and 2 spaces`);
 }
 
 main()
